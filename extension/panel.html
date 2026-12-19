@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twigo · 1.0.0-beta.1</title>
+<link rel="stylesheet" href="panel.css">
+<header>
+  <div id="controls" hidden>
+    <button id="views" aria-expanded="false" aria-controls="settings">地图视图 <span>⌄</span></button>
+    <button id="full" title="在独立窗口查看整张地图">地图全屏</button>
+  </div>
+  <button id="more" aria-expanded="false" aria-controls="options">更多操作 <span>⌄</span></button>
+</header>
+<section id="options" class="popover" hidden aria-label="更多操作">
+  <h2 id="thread" hidden></h2>
+  <select id="list" hidden aria-label="切换会话"></select>
+  <button hidden id="exit">返回当前网页</button>
+  <button hidden id="scan" title="自动滚动当前对话，读取较早的消息">加载完整路径</button>
+  <button id="restoreTree" hidden>读取旧版分支<small>仅用于旧对话，会打开 ChatGPT 版本窗口</small></button>
+  <button id="collection">标注与知识卡片</button>
+  <button id="exportAll">选择内容并导出</button>
+  <button id="space" aria-expanded="false" aria-controls="workspace">关联其他会话</button>
+  <section id="workspace" hidden aria-label="跨会话关联">
+    <div class="tools"><button id="returnLink">返回来源</button><button id="empty">清空关联</button></div>
+    <p id="hint" role="status"></p>
+    <div class="tools"><button id="start">设为起点</button><button id="branch">打开空白聊天</button>
+    <button id="cancel">取消起点</button></div>
+    <div class="tools" id="finish"><input id="label" aria-label="关系名称" maxlength="40" placeholder="关系名称"><button id="connect">关联当前节点</button></div>
+    <div id="links"></div>
+    <small>关联仅在本次使用期间有效</small>
+  </section>
+  <hr>
+  <button id="import">从 JSON 导入对话<small>读取本机的 ChatGPT 导出文件</small></button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+  <button id="demo">体验分支示例<small>打开内置对话，试用地图与节点操作</small></button>
+  <small>切换到导入文件或示例会清空临时关联</small>
+  <hr>
+  <button id="guide">使用指南与隐私</button>
+  <button id="lang">English</button>
+  <button id="wipe">清除本次数据</button>
+</section>
+<section id="settings" class="popover" hidden aria-label="地图视图">
+  <select id="mode" aria-label="显示内容">
+    <option value="tree">完整树状图</option><option value="path">当前路径</option>
+    <option value="questions">仅看提问</option><option value="pairs">问答组</option>
+    <option value="compact">精简视图</option><option value="detail">详细视图</option>
+  </select>
+  <button id="axis">切换为横向布局</button>
+  <button id="trim">收起旁支</button><button id="expand">展开所有分支</button>
+  <hr>
+  <label id="sync"><input type="checkbox" id="follow" checked>跟随网页阅读位置</label>
+  <label><input type="checkbox" id="readOnly">仅浏览，禁用网页发送</label>
+  <button id="back">返回上次选中的节点</button>
+  <button id="overview" aria-pressed="false">显示缩略图</button>
+  <button id="backup" hidden>备份当前布局</button>
+  <button id="restoreBackup" hidden>从文件恢复布局</button>
+  <input id="layoutFile" type="file" accept=".json,application/json" hidden>
+  <button id="reset">恢复自动布局</button>
+  <small id="layoutState" role="status" hidden></small>
+</section>
+<p id="status" role="status">正在读取当前会话…</p>
+<main id="content" hidden>
+  <div id="stage">
+    <section id="viewport" aria-label="对话地图" tabindex="0"><div id="canvas"></div></section>
+    <canvas hidden id="mini" width="208" height="140" title="点击或拖动以定位" aria-label="地图缩略图"></canvas>
+    <nav aria-label="画布操作">
+      <button id="minus" title="缩小" aria-label="缩小">−</button><button id="zoom" title="恢复原比例">100%</button><button id="plus" title="放大" aria-label="放大">＋</button>
+      <button id="fit" title="缩放至显示全部节点">查看全图</button><button id="unfocus" hidden>返回全图</button><button id="center">回到选中</button>
+    </nav>
+  </div>
+</main>
+<section id="actions" class="popover" hidden aria-label="节点操作">
+  <button id="trace"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3"/></svg>追踪到原文</button>
+  <small id="reason" hidden></small>
+  <button id="read"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>节点全屏</button>
+  <button id="sibling" hidden>新建同级分支</button>
+  <button id="fork"><svg viewBox="0 0 24 24"><path d="M6 18V6m0 10c0-7 12-2 12-10"/><circle cx="6" cy="4" r="2"/><circle cx="18" cy="4" r="2"/><circle cx="6" cy="20" r="2"/></svg><span id="forkLabel">新建分支</span></button>
+  <button id="focusPath">只看这条路径</button>
+  <button id="previewVersions" hidden>查看网页版本</button>
+
+  <button id="quick">复制正文</button>
+  <button id="annotate">标注节点</button>
+  <button id="card">制作知识卡片</button>
+  <button id="exportNode">导出节点或分支</button>
+  <button id="fold">折叠下级</button>
+</section>
+<dialog id="forkBox" aria-labelledby="forkTitle">
+  <div class="readerbar"><button id="forkCancel">取消</button><strong id="forkTitle">新建分支</strong></div>
+  <div class="sheet">
+    <small id="origin"></small>
+    <label><span id="draftLabel"></span><textarea id="draft" rows="5" maxlength="12000"></textarea></label>
+    <section id="replay" hidden>
+      <small>发送全文预览 · 仅文字，不含附件</small>
+      <pre id="outgoing" tabindex="0"></pre>
+    </section>
+    <small id="localHint" role="status">仅在此地图添加节点，不会发送消息。离开前可导出 JSON。</small>
+    <button id="forkSave" class="primary">添加到地图</button>
+  </div>
+</dialog>
+<dialog id="reader" aria-labelledby="readerTitle">
+  <div class="readerbar"><button id="closeReader">‹ 返回地图</button><strong id="readerTitle"></strong><button id="copy">复制正文</button></div>
+  <article id="detail" tabindex="0"></article>
+</dialog>
+<dialog id="desk" aria-labelledby="deskTitle">
+  <div class="readerbar"><button id="leave">‹ 返回地图</button><strong id="deskTitle">摘录</strong></div>
+  <div class="sheet">
+    <section id="editBox" hidden>
+      <label id="nameLine">卡片标题<input id="cardName" maxlength="80"></label>
+      <label id="tagLine">标签<input id="tag" placeholder="例如：方法、待核对" maxlength="120"></label>
+      <label><span id="bodyLabel">批注</span><textarea id="memo" rows="8"></textarea></label>
+      <div class="tools"><button id="removeEntry">移除</button><button class="primary" id="saveEntry">保存</button></div>
+    </section>
+    <section id="shelf" hidden>
+      <div class="tools"><button id="blank">新建卡片</button><button id="sendCards">导出卡片</button></div>
+      <h3>当前对话的标注</h3><div id="annotations"></div>
+      <h3>本次打开的知识卡片</h3><div id="library"></div>
+    </section>
+    <section id="output" hidden>
+      <label>导出范围<select id="scope">
+        <option value="one">选中节点</option><option value="branch">选中节点及下级</option>
+        <option value="path">当前对话路径</option><option value="marked">已标注的消息</option>
+        <option value="all">全部已读取消息（含旁支）</option><option value="cards">全部知识卡片</option>
+        <option value="card">这张知识卡片</option>
+      </select></label>
+      <label>文件格式<select id="format">
+        <option value="md">Markdown</option><option value="obsidian">Obsidian · Markdown</option>
+        <option value="json">JSON</option><option value="html">HTML</option><option value="docx">Word · DOCX</option>
+        <option value="pdf">PDF</option><option value="png">PNG</option><option value="svg">SVG</option><option value="txt">TXT</option>
+      </select></label>
+      <label class="inline"><input type="checkbox" id="withNotes">包含标注与标签</label>
+      <p id="count" aria-live="polite"></p>
+      <div id="preview" tabindex="0"></div>
+      <small id="formatTip"></small>
+      <button id="saveFile" class="primary">下载文件</button>
+    </section>
+    <p id="feedback" role="status"></p>
+    <small id="retention">标注在切换会话时清空。卡片仅保留到关闭侧栏，请及时导出。</small>
+  </div>
+</dialog>
+<dialog id="welcome" aria-labelledby="introTitle">
+  <div class="sheet">
+    <div class="tools"><img src="icon48.png" alt="" width="36" height="36"><strong id="introTitle">Twigo</strong><small>1.0.0-beta.1</small></div>
+    <h3>浏览地图</h3>
+    <p id="tipMap">拖动画布或节点，用底部按钮缩放。点击节点可以定位原文、全屏阅读或从这里提问。</p>
+    <h3>分支与隐私</h3>
+    <p id="tipData">连接后，Twigo 在本机读取该网页的对话。布局保存在此浏览器。示例和导入文件可离线使用。</p>
+    <p id="tipSend">发送时会在同一聊天末尾追加分支标记和问题。切换分支会引用上一轮提问，其他分支仍可能影响回答。</p>
+    <div class="tools"><button id="tryDemo">先看示例</button><button class="primary" id="startLive">连接当前网页</button></div>
+    <button id="introLang">English</button>
+  </div>
+</dialog>
+<script type="module" src="panel.mjs"></script>
+</html>
