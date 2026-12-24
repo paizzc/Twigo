@@ -8,9 +8,9 @@ Twigo 是用于 Microsoft Edge 桌面版的 ChatGPT 对话地图扩展。你可�
 
 ![分支示意图，围绕同一篇论文分别追问实验与结论](docs/map.svg)
 
-## 安装 1.0.0-beta.2
+## 安装 1.0.0-beta.3
 
-1. 下载 [Twigo-Edge-1.0.0-beta.2.zip](https://github.com/paizzc/Twigo/raw/main/downloads/Twigo-Edge-1.0.0-beta.2.zip)（[SHA-256](downloads/Twigo-Edge-1.0.0-beta.2.zip.sha256)）。解压到准备长期保留的位置。
+1. 下载 [Twigo-Edge-1.0.0-beta.3.zip](https://github.com/paizzc/Twigo/raw/main/downloads/Twigo-Edge-1.0.0-beta.3.zip)（[SHA-256](downloads/Twigo-Edge-1.0.0-beta.3.zip.sha256)）。解压到准备长期保留的位置。
 2. 在 Edge 地址栏打开 `edge://extensions/`，启用开发人员模式，点击「加载解压缩的扩展」，选择含有 manifest.json 的 Twigo 文件夹。下载整个源码仓库的用户请选择 extension 文件夹。
 3. 打开 ChatGPT 会话，点击工具栏中的 Twigo。建议先看示例，再连接网页。只想看图时，在地图视图中勾选「仅浏览，禁用网页发送」。
 

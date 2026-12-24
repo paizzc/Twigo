@@ -5,9 +5,39 @@ export function safeLink(raw){
   if(!/^https?:\/\//i.test(raw))return null;
   try{return new URL(raw).href;}catch{return null;}
 }
+function codeBlock(dom,lang,text){
+  const box=dom.createElement('div'),bar=dom.createElement('div'),copy=dom.createElement('button');
+  const pre=dom.createElement('pre'),code=dom.createElement('code');
+  const english=dom.documentElement?.lang==='en';
+  box.className='snippet';bar.className='snippetBar';
+  const python=/^(python[23]?|py)$/i.test(lang)||(!lang&&/^(?:from \w+ import |import \w+|def \w+\()/m.test(text));
+  bar.textContent=python?'Python':lang||(english?'Code':'代码');
+  copy.textContent=english?'Copy':'复制';
+  copy.onclick=async()=>{
+    try{await navigator.clipboard.writeText(text);copy.textContent=english?'Copied':'已复制';}
+    catch{copy.textContent=english?'Select manually':'请手动复制';}
+  };
+  bar.append(copy);
+  if(python&&text.length<60000){
+    const tokens=/#.*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\b(?:import|from|as|def|class|for|while|if|else|elif|in|not|is|and|or|return|with|try|except|raise|lambda|True|False|None|pass|break|continue|yield)\b|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*(?=\s*[.(=])/g;
+    let at=0;
+    for(const match of text.matchAll(tokens)){
+      const word=match[0],part=dom.createElement('span');
+      code.append(text.slice(at,match.index));
+      part.className=word.startsWith('#')?'comment':/^['"]/.test(word)?'string':/^\d/.test(word)?'number':
+        /^\s*[.(=]/.test(text.slice(match.index+word.length))?'name':'keyword';
+      part.textContent=word;code.append(part);at=match.index+word.length;
+    }
+    code.append(text.slice(at));
+  }else code.textContent=text;
+  pre.append(code);box.append(bar,pre);return box;
+}
+
 function build(dom,item,links,depth=0){
   if(typeof item==='string')return dom.createTextNode(item);
   const {tag,children=[],href,lang,display,start}=item;
+  if(tag==='pre'&&children.length===1&&children[0]?.tag==='code'&&typeof children[0].children?.[0]==='string')
+    return codeBlock(dom,lang,children[0].children[0]);
   if(tag==='visual'&&Number.isInteger(item.slot)){
     const wrap=dom.createElement('span');
     wrap.className='visual';wrap.dataset.slot=String(item.slot);
