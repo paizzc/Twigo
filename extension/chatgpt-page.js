@@ -116,27 +116,39 @@
   // Only capture a displayed graphic when the reader requests this turn.
   // The map, history cache and exports never receive image bytes.
   function snapshotImage(el,tag){
-    if(tag==='svg'){
+    if(tag==='svg'||tag==='diagram'){
       const clone=el.cloneNode(true);
       const src=[el,...el.querySelectorAll('*')],dst=[clone,...clone.querySelectorAll('*')];
       if(src.length>5000)return;
       for(let i=0;i<src.length;i++){
         const out=dst[i];
-        if(/^(script|style|image|iframe|object|embed|audio|video|animate.*|set)$/i.test(out.localName)){out.remove();continue;}
+        if(/^(script|style|image|iframe|object|embed|audio|video|animate.*|set|link|meta|base|form|input|button|template)$/i.test(out.localName)){out.remove();continue;}
+        if(tag==='diagram'&&src[i].namespaceURI==='http://www.w3.org/1999/xhtml'){
+          if(i&&src[i].matches('[hidden],.sr-only,[role=toolbar]')){out.remove();continue;}
+          for(const attr of [...out.attributes])out.removeAttributeNode(attr);
+        }
         for(const attr of [...out.attributes]){
           if(/^on|^style$|^src|^action$|^formaction$|^target$|^class$/i.test(attr.name)||
             (attr.localName==='href'&&!attr.value.startsWith('#')))out.removeAttributeNode(attr);
         }
         const css=getComputedStyle(src[i]);
-        for(const key of ['fill','stroke','stroke-width','color','font-size','font-family','font-weight','text-anchor','opacity','background-color','white-space','line-height','display']){
+        for(const key of ['fill','stroke','stroke-width','color','font-size','font-family','font-weight','text-anchor','opacity','background-color','white-space','line-height','display','stroke-dasharray','stroke-linejoin','stroke-linecap','letter-spacing','text-align','box-sizing','padding','border','border-radius','margin','align-items','justify-content','flex-direction','flex-wrap','grid-template-columns','grid-template-rows','gap','vertical-align','position','top','left','right','bottom','transform','transform-origin','width','height']){
           const value=css.getPropertyValue(key);
           if(value&&!value.includes('url('))out.style.setProperty(key,value);
         }
       }
       const box=el.getBoundingClientRect();
+      if(tag==='diagram'){
+        const w=Math.ceil(box.width),h=Math.ceil(box.height);
+        if(!w||!h||w*h>10000000)return;
+        Object.assign(clone.style,{margin:'0',position:'relative',inset:'auto',transform:'none'});
+        const xml=new XMLSerializer().serializeToString(clone);
+        const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'"><foreignObject width="100%" height="100%">'+xml+'</foreignObject></svg>';
+        return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      }
       if(box.width&&box.height){
         clone.setAttribute('width',Math.ceil(box.width));clone.setAttribute('height',Math.ceil(box.height));
-        clone.style.maxWidth='none';clone.style.width='auto';
+        clone.style.maxWidth='none';clone.style.width=Math.ceil(box.width)+'px';clone.style.height=Math.ceil(box.height)+'px';
       }
       // Standalone image context, never inject markup into the extension.
       return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(clone));
@@ -150,21 +162,31 @@
     return canvas.toDataURL('image/png');
   }
 
+  const diagramSelector='[role=img],figure,[data-diagram],[data-testid*=diagram],div[style]';
   const extras='img,svg,canvas,a[href],[data-url],[data-href]';
+  function diagram(el){
+    if(!el.matches(diagramSelector)||el.matches('svg,img,canvas')||!el.innerText?.trim()||
+       el.querySelector('a[href],pre,table,iframe,canvas,img,video,input,button,.markdown')||
+       el.closest('.katex,pre,code,[role=toolbar]'))return false;
+    const box=el.getBoundingClientRect();
+    if(box.width<100||box.height<55||box.height>3200)return false;
+    return el.matches('[role=img],figure,[data-diagram],[data-testid*=diagram]')||
+      (!!el.querySelector('svg')||/[↓→↑←]/.test(el.innerText))&&el.querySelectorAll('div[style]').length>=2;
+  }
   function richAnswer(unit,images) {
     let remaining=8*1024*1024,index=0;
     function visual(el,tag){
       if(el.closest('.katex,nav,[role=toolbar]')||!visible(el))return [];
       const rect=el.getBoundingClientRect();
       if(rect.width<40&&rect.height<40)return [];
-      const alt=el.getAttribute('alt')||el.getAttribute('aria-label')||el.querySelector('title')?.textContent||'图像';
+      const alt=(tag==='diagram'?el.innerText.trim().slice(0,500):'')||el.getAttribute('alt')||el.getAttribute('aria-label')||el.querySelector('title')?.textContent||'图像';
       const href=tag==='img'&&/^https?:\/\//i.test(el.currentSrc||el.src)?el.currentSrc||el.src:undefined;
       const slot=index++;
       if(images&&slot<20&&remaining>0)try{
         const src=snapshotImage(el,tag);
         if(src&&src.length<=remaining){images.push({slot,src});remaining-=src.length;}
       }catch{} // A cross-origin canvas may not be read. Keep the original link.
-      return [{tag:'visual',slot,alt,href}];
+      return [{tag:'visual',slot,alt,href,loaded:tag==='img'?!!el.complete&&el.naturalWidth>0:undefined}];
     }
     function source(el){
       const href=el.href||el.getAttribute('data-url')||el.getAttribute('data-href');
@@ -181,6 +203,7 @@
       if(!el.tagName)return [];
       const tag=el.tagName.toLowerCase();
       if(!math&&/^(img|canvas|svg)$/.test(tag))return visual(el,tag);
+      if(!math&&diagram(el)&&visible(el))return visual(el,'diagram');
       if(!math&&(tag==='button'||el.matches('[role=button],[data-url],[data-href]'))&&visible(el)){
         const links=source(el);
         if(links.length&&!el.querySelector('img,canvas,svg'))return links;
@@ -194,8 +217,8 @@
           getComputedStyle(el).display!=='contents')return [];
       if(/^h[1-6]$/.test(tag)&&el.textContent&&turnRole(el))return [];
       if(tag==='pre'&&!el.querySelector('svg[role=img],canvas')){
-        const code=el.querySelector('code')||el;
-        return [{tag,lang:code.className?.match?.(/language-([\w+#-]+)/)?.[1],
+        const code=el.querySelector('code,.cm-content')||el;
+        return [{tag,lang:code.getAttribute('data-language')||el.getAttribute('data-language')||code.className?.match?.(/language-([\w+#-]+)/)?.[1],
           children:[{tag:'code',children:[code.innerText||code.textContent||'']}]}];
       }
 
@@ -212,10 +235,13 @@
     }
     const parts=roots.length?[...roots]:[unit];
     if(roots.length){
-      for(const extra of unit.querySelectorAll(extras)){
+      const outside=[];
+      for(const extra of unit.querySelectorAll(extras+','+diagramSelector)){
+        if(!extra.matches(extras)&&!diagram(extra))continue;
+        if(outside.some(parent=>parent.contains(extra)))continue;
         if(extra.closest('.markdown,nav,[role=toolbar],svg *')||!visible(extra))continue;
         if(extra.closest('a[href]')!==extra&&extra.closest('a[href]'))continue;
-        parts.push(extra);
+        outside.push(extra);parts.push(extra);
       }
       if(parts.length>roots.length)parts.sort((a,b)=>a.compareDocumentPosition(b)&4?-1:1);
     }
@@ -889,6 +915,10 @@
       }, 130);
     }
     document.addEventListener?.('scroll',scroll,true);
+    function imageReady(event){
+      if(event.target?.tagName==='IMG'&&event.target.closest(messageSelector))schedule();
+    }
+    document.addEventListener?.('load',imageReady,true);
     const observer = new MutationObserver(records => {
       checkRoute();
       const hasMain = document.querySelector(mainSelector);
@@ -914,6 +944,7 @@
       for(const type of gestures)document.removeEventListener?.(type,gesture,true);
       document.removeEventListener?.('scroll',scroll,true);
       clearTimeout(cursorTimer);
+      document.removeEventListener?.('load',imageReady,true);
       observer.disconnect();clearFolds();
       clearInterval(timer);
       clearTimeout(scan);

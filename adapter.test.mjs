@@ -434,7 +434,7 @@ test('a blocked canvas retains the external image link without HTML or inline da
 test('SVG outside the markdown wrapper is captured as an isolated image in page order',()=>{
   const answer=unit('assistant','Plot','answer');
   const root={...unit('assistant','Plot'),tagName:'DIV',childNodes:[{nodeType:3,nodeValue:'Plot'}],compareDocumentPosition:()=>4};
-  const svg={...unit('assistant',''),tagName:'svg',compareDocumentPosition:()=>2,
+  const svg={...unit('assistant',''),tagName:'svg',matches:s=>s.startsWith('img,svg,canvas,'),compareDocumentPosition:()=>2,
     cloneNode:()=>({localName:'svg',attributes:[],style:{setProperty(){}},querySelectorAll:()=>[]})};
   answer.querySelectorAll=s=>s==='.markdown'?[root]:s.startsWith('img,svg,canvas,')?[svg]:[];
   const {messages,request}=start([answer],null,{globals:{

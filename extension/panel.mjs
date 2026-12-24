@@ -99,7 +99,7 @@ function notice(active=false){
 }
 function closeReader(){
   if(reader.open)reader.close();
-  readingId=undefined;readerText='';detail.replaceChildren();
+  readingId=undefined;readerMarkup=undefined;readerText='';detail.replaceChildren();
   buttons.get(selected)?.focus?.({preventScroll:true});
 }
 // Resolve the displayed parent before choosing the physical send plan.
@@ -138,15 +138,19 @@ function nodeMenu(id){
   actions.style.top=Math.max(8,Math.min(top,h-actions.offsetHeight-8))+'px';
   (reason?$('read'):$('trace')).focus?.({preventScroll:true});
 }
-let visualToken,forwardVisual;
+let visualToken,forwardVisual,readerMarkup;
 function receiveVisuals(data){
   if(data.token!==visualToken||!reader.open||data.id!==readingId||data.conversationId!==currentId)return;
   displayVisuals(detail,data.visuals);
 }
-function showReader(id){
+function showReader(id,refresh=false){
   const n=view.by.get(id);
   if(!n)return;
-  hideMenus();
+  const check=JSON.stringify(tree.by.get(id)?.rich||[]);
+  if(refresh&&readerMarkup===check&&readerText===n.text)return;
+  const top=refresh?detail.scrollTop:0;
+  readerMarkup=check;
+  if(!refresh)hideMenus();
   readingId=id;
   $('readerTitle').textContent=t(n.question?'问答':roles[n.role])+' · L'+(n.depth+1);
   $('copy').textContent=t('复制正文');
@@ -156,9 +160,9 @@ function showReader(id){
     renderMessage(question,n.question);renderMessage(answer,tree.by.get(id));
     detail.replaceChildren(question,document.createElement('hr'),answer);
   }else renderMessage(detail,n);
-  reader.showModal();detail.scrollTop=0;detail.focus?.();
+  if(!refresh){reader.showModal();detail.focus?.();}
+  detail.scrollTop=top;
   visualToken=undefined;
-  const check=JSON.stringify(tree.by.get(id)?.rich||[]);
   if((live||detached&&!snapshotLocal)&&check.includes('"tag":"visual"')){
     visualToken=crypto.randomUUID();
     try{(detached?stagePort:livePort)?.postMessage({type:'twigo:visuals',conversationId:currentId,id,check,token:visualToken});}catch{}
@@ -767,6 +771,7 @@ function draw(map,isLive) {
     if(answer){jump(answer.id);waitingAnswer=undefined;}
     else if(buttons.has(waitingAnswer)){focusNode(waitingAnswer);status.textContent=t('等待回答…');notice(true);}
   }
+  if(live&&reader.open&&readingId&&view.by.has(readingId))showReader(readingId,true);
   resolveVisit();
 }
 

@@ -714,3 +714,20 @@ test('reader requests graphics only on open and drops late responses after closi
   receive(response);assert.equal(paints,1);
   e['#closeReader'].onclick();receive(response);assert.equal(paints,1);
 });
+
+test('late graphics and source updates refresh the open node without reopening or jumping',async()=>{
+  const {elements:e,receive,canvas,sent,detail}=await mount();
+  const update=(rich)=>receive({live:true,visibleOnly:true,data:JSON.stringify({id:'demo',current_node:'a',mapping:{
+    q:{parent:null,message:{author:{role:'user'},content:{parts:['q']}}},
+    a:{parent:'q',rich,message:{author:{role:'assistant'},content:{parts:['plot']}}}
+  }})});
+  update(['plot']);
+  canvas.children[2].click();e['#read'].onclick();
+  detail.scrollTop=125;
+  const rich=[{tag:'visual',slot:0,loaded:true},{tag:'a',href:'https://example.org'}];
+  update(rich);
+  assert.equal(sent.at(-1).check,JSON.stringify(rich));
+  assert.equal(detail.scrollTop,125);
+  update(rich);
+  assert.equal(sent.length,1);
+});

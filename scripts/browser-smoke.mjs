@@ -21,6 +21,13 @@ try{
     <div class="markdown"><p>Diagram <button data-url="https://example.org/paper" title="Paper">Study</button></p>
     <svg width="240" height="80" viewBox="0 0 240 80"><rect width="240" height="80" fill="#008060"/><text y="40">SVG</text></svg>
     <canvas width="160" height="80"></canvas><button><img alt="Image" width="120" height="60"></button></div>
+    <figure style="width:320px;height:100px;background:#008060;margin:0">
+      <div style="display:flex;justify-content:center">One → Two</div>
+      <svg width="80" height="40"><path d="M5 5 L50 5" stroke="white"/></svg>
+    </figure>
+    <div class="markdown"><pre><code class="language-python">import math
+# Test
+x = 12</code></pre></div>
     <a href="https://example.org/notes">Notes</a></div></main>`}));
   await page.goto('http://127.0.0.1/c/synthetic');
   await page.evaluate(async()=>{
@@ -42,8 +49,11 @@ try{
   await panel.click('[data-node-id="a"]');
   await panel.click('#read');
   async function verify(){
-    await panel.locator('#detail img').nth(2).waitFor();
-    const colors=await panel.locator('#detail img').evaluateAll(imgs=>imgs.map(img=>{
+    await panel.locator('#detail img').nth(3).waitFor();
+    assert.equal(await panel.locator('.snippet .keyword').first().textContent(),'import');
+    assert.equal(await panel.locator('.snippet .comment').textContent(),'# Test');
+    assert.equal(await panel.locator('.snippet code').textContent(),'import math\n# Test\nx = 12');
+    const colors=await panel.locator('#detail img').evaluateAll(imgs=>imgs.filter(img=>img.src.indexOf('foreignObject')<0).map(img=>{
       const ctx=document.createElement('canvas').getContext('2d');
       ctx.drawImage(img,0,0);return [...ctx.getImageData(10,10,1,1).data];
     }));
@@ -53,6 +63,14 @@ try{
       ['https://example.org/paper','https://example.org/notes']);
   }
   await verify();
+  const png=await panel.locator('#detail img[alt*="One"]').screenshot();
+  const pixel=await page.evaluate(async encoded=>{
+    const img=new Image();img.src='data:image/png;base64,'+encoded;await img.decode();
+    const ctx=document.createElement('canvas').getContext('2d');ctx.drawImage(img,0,0);
+    return [...ctx.getImageData(15,50,1,1).data];
+  },png.toString('base64'));
+  console.log('Diagram pixel',pixel);
+  assert.deepEqual(pixel,[0,128,96,255]);
   await page.evaluate(()=>document.querySelector('button[data-url]').dataset.url='https://example.org/updated');
   await panel.locator('.sources a[href="https://example.org/updated"]').waitFor();
   console.log('Live source update passed');
