@@ -113,7 +113,65 @@
 
   // Capture semantic markup already rendered by ChatGPT. No HTML, attributes
   // or event handlers from the host page are inserted into the extension.
-  function richAnswer(unit) {
+  // Only capture a displayed graphic when the reader requests this turn.
+  // The map, history cache and exports never receive image bytes.
+  function snapshotImage(el,tag){
+    if(tag==='svg'){
+      const clone=el.cloneNode(true);
+      const src=[el,...el.querySelectorAll('*')],dst=[clone,...clone.querySelectorAll('*')];
+      if(src.length>5000)return;
+      for(let i=0;i<src.length;i++){
+        const out=dst[i];
+        if(/^(script|style|image|iframe|object|embed|audio|video|animate.*|set)$/i.test(out.localName)){out.remove();continue;}
+        for(const attr of [...out.attributes]){
+          if(/^on|^style$|^src|^action$|^formaction$|^target$|^class$/i.test(attr.name)||
+            (attr.localName==='href'&&!attr.value.startsWith('#')))out.removeAttributeNode(attr);
+        }
+        const css=getComputedStyle(src[i]);
+        for(const key of ['fill','stroke','stroke-width','color','font-size','font-family','font-weight','text-anchor','opacity','background-color','white-space','line-height','display']){
+          const value=css.getPropertyValue(key);
+          if(value&&!value.includes('url('))out.style.setProperty(key,value);
+        }
+      }
+      const box=el.getBoundingClientRect();
+      if(box.width&&box.height){
+        clone.setAttribute('width',Math.ceil(box.width));clone.setAttribute('height',Math.ceil(box.height));
+        clone.style.maxWidth='none';clone.style.width='auto';
+      }
+      // Standalone image context, never inject markup into the extension.
+      return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(clone));
+    }
+    const w=el.naturalWidth||el.width,h=el.naturalHeight||el.height;
+    if(!w||!h||el.complete===false)return;
+    const scale=Math.min(1,1800/Math.max(w,h));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+    canvas.getContext('2d').drawImage(el,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/png');
+  }
+
+  const extras='img,svg,canvas,a[href],[data-url],[data-href]';
+  function richAnswer(unit,images) {
+    let remaining=8*1024*1024,index=0;
+    function visual(el,tag){
+      if(el.closest('.katex,nav,[role=toolbar]')||!visible(el))return [];
+      const rect=el.getBoundingClientRect();
+      if(rect.width<40&&rect.height<40)return [];
+      const alt=el.getAttribute('alt')||el.getAttribute('aria-label')||el.querySelector('title')?.textContent||'图像';
+      const href=tag==='img'&&/^https?:\/\//i.test(el.currentSrc||el.src)?el.currentSrc||el.src:undefined;
+      const slot=index++;
+      if(images&&slot<20&&remaining>0)try{
+        const src=snapshotImage(el,tag);
+        if(src&&src.length<=remaining){images.push({slot,src});remaining-=src.length;}
+      }catch{} // A cross-origin canvas may not be read. Keep the original link.
+      return [{tag:'visual',slot,alt,href}];
+    }
+    function source(el){
+      const href=el.href||el.getAttribute('data-url')||el.getAttribute('data-href');
+      if(typeof href!=='string'||!/^https?:\/\//i.test(href))return [];
+      const title=el.getAttribute('title')||el.getAttribute('aria-label')||'';
+      return [{tag:'a',href,title,children:[el.innerText?.trim()||title||href]}];
+    }
     const roots=[...unit.querySelectorAll('.markdown')].filter(el=>
       visible(el)&&!el.parentElement.closest('.markdown')&&!el.closest('button,[role="button"]'));
     const allowed=/^(p|br|hr|h[1-6]|[uo]l|li|blockquote|strong|b|em|i|del|s|sup|sub|code|pre|table|thead|tbody|tr|th|td|a|u)$/;
@@ -122,27 +180,46 @@
       if(el.nodeType===Node.TEXT_NODE)return [el.nodeValue];
       if(!el.tagName)return [];
       const tag=el.tagName.toLowerCase();
+      if(!math&&/^(img|canvas|svg)$/.test(tag))return visual(el,tag);
+      if(!math&&(tag==='button'||el.matches('[role=button],[data-url],[data-href]'))&&visible(el)){
+        const links=source(el);
+        if(links.length&&!el.querySelector('img,canvas,svg'))return links;
+        return [...links,...[...el.querySelectorAll(extras)].filter(x=>visible(x)&&!x.closest('svg *')).flatMap(x=>
+          x.matches('img,svg,canvas')?visual(x,x.localName):source(x))];
+      }
       if(/^(script|style|button|svg|annotation|annotation-xml|iframe|template)$/.test(tag))return [];
       if(!math&&el.matches('[hidden],[aria-hidden=true],[role=button],[role=toolbar],.sr-only,.katex-html'))return [];
       if(!math&&tag!=='math'&&!el.matches('.katex-mathml')&&el.checkVisibility&&
           !el.checkVisibility({checkVisibilityCSS:true})&&el.getClientRects?.().length===0&&
           getComputedStyle(el).display!=='contents')return [];
       if(/^h[1-6]$/.test(tag)&&el.textContent&&turnRole(el))return [];
-      if(tag==='pre'){
+      if(tag==='pre'&&!el.querySelector('svg[role=img],canvas')){
         const code=el.querySelector('code')||el;
         return [{tag,lang:code.className?.match?.(/language-([\w+#-]+)/)?.[1],
           children:[{tag:'code',children:[code.innerText||code.textContent||'']}]}];
       }
-      if(tag==='img')return [el.getAttribute('alt')||'〔图片〕'];
+
       const children=Array.from(el.childNodes).flatMap(x=>read(x,depth+1,math||tag==='math'));
       if(tag==='math')return [{tag,children,display:el.closest('.katex-display')?'block':'inline'}];
       if(tag==='semantics'||(!math&&!allowed.test(tag)))return children;
       const item={tag,children};
-      if(tag==='a'&&/^https?:/.test(el.href))item.href=el.href;
+      if(tag==='a'&&/^https?:/.test(el.href)){
+        item.href=el.href;item.title=el.getAttribute('title')||el.getAttribute('aria-label')||'';
+        if(!children.length)children.push(item.title||el.href);
+      }
       if(tag==='ol')item.start=el.start;
       return [item];
     }
-    const result=(roots.length?roots:[unit]).flatMap(el=>read(el));
+    const parts=roots.length?[...roots]:[unit];
+    if(roots.length){
+      for(const extra of unit.querySelectorAll(extras)){
+        if(extra.closest('.markdown,nav,[role=toolbar],svg *')||!visible(extra))continue;
+        if(extra.closest('a[href]')!==extra&&extra.closest('a[href]'))continue;
+        parts.push(extra);
+      }
+      if(parts.length>roots.length)parts.sort((a,b)=>a.compareDocumentPosition(b)&4?-1:1);
+    }
+    const result=parts.flatMap(el=>read(el));
     return result.some(v=>typeof v==='object')?result:undefined;
   }
 
@@ -161,8 +238,12 @@
       if (!visible(unit)||unit.closest('aside,nav,[role=navigation],[contenteditable=true]')) continue;
       const role = unit.getAttribute('data-message-author-role')
         ?? unit.getAttribute('data-content-search-unit-key')?.split(':').at(-1);
-      const text = messageText(unit, role) || (unit.querySelector('img[alt]') ? '〔图片〕' :
-        unit.querySelector('[data-file-name]') ? '〔附件〕' : '');
+      const text = messageText(unit, role) || ([...unit.querySelectorAll('img,canvas,svg')].some(el=>{
+        const box=el.getBoundingClientRect();
+        return visible(el)&&(box.width>=40||box.height>=40);
+      }) ? '〔图片〕' :
+        unit.querySelector('[data-file-name]') ? '〔附件〕' :
+        role==='assistant'&&unit.querySelector('a[href],[data-url],[data-href]')?'〔参考来源〕':'');
       if (!text) continue;
       const modernId = unit.getAttribute('data-chatgpt-search-message-ids')?.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0];
       const stableId = unit.getAttribute('data-message-id') || modernId || turnIdentity(unit, role);
@@ -626,6 +707,17 @@
       folds.set(el,()=>{el.style.maxHeight=oldHeight;el.style.overflow=oldOverflow;button.remove();folds.delete(el);});
     }
     port.onMessage.addListener(request => {
+      if(request?.type==='twigo:visuals'){
+        const el=targets?.get(request.id);
+        if(!el?.isConnected||request.conversationId!==conversationId||getConversationId()!==conversationId)return;
+        const images=[];
+        try{
+          const rich=richAnswer(el,images);
+          if(JSON.stringify(rich||[])!==request.check)return;
+          port.postMessage({visuals:images,id:request.id,conversationId,token:request.token});
+        }catch{}
+        return;
+      }
       if(request?.type==='twigo:fold'){compactTurn(request);return;}
       if(request?.type==='twigo:history'){void readVersions(request);return;}
       if(collecting){
@@ -808,7 +900,7 @@
     });
     observer.observe(document.body, {
       childList: true, characterData: true, subtree: true, attributes: true,
-      attributeFilter: ['aria-label','title','data-parent-message-id', 'data-message-id', 'data-turn-key', 'data-turn-id', 'data-chatgpt-search-message-ids', 'hidden', 'aria-hidden', 'data-message-author-role', 'data-content-search-unit-key']
+      attributeFilter: ['href','src','srcset','data-url','data-href','aria-label','title','data-parent-message-id', 'data-message-id', 'data-turn-key', 'data-turn-id', 'data-chatgpt-search-message-ids', 'hidden', 'aria-hidden', 'data-message-author-role', 'data-content-search-unit-key']
     });
     let ticks = 0;
     const timer = setInterval(() => {

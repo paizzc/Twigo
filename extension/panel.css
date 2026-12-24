@@ -141,3 +141,10 @@ html[lang=en] #actions{max-height:calc(100dvh - 16px)}
 #welcome .tools{flex-wrap:wrap;gap:8px}
 #welcome #introLang{background:none;margin-top:10px;font-size:12px;color:var(--quiet)}
 @media(max-width:340px){header button,nav button{font-size:12px;padding:5px 7px}nav{gap:0}header,#controls{gap:2px}}
+
+#detail .visual{display:block;margin:1em 0;overflow:auto;color:var(--quiet)}
+#detail .visual img{display:block;max-width:100%;height:auto;margin:auto;border-radius:10px}
+#detail .sources{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:18px;margin-top:28px}
+#detail .sources a{display:grid;gap:2px;border:1px solid var(--line);border-radius:14px;padding:10px 14px;color:inherit;text-decoration:none;line-height:1.45}
+#detail .sources small{color:var(--quiet);font-size:12px}
+#detail .sources a:hover,#detail .sources a:focus-visible{background:var(--soft);text-decoration:underline}

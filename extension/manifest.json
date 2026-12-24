@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Twigo",
-  "version": "1.0.0",
+  "version": "1.0.0.2",
   "description": "浏览 ChatGPT 对话分支，定位原文，制作知识卡片并按需导出。不会自动保存聊天记录。",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -27,7 +27,7 @@
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
   },
-  "version_name": "1.0.0-beta.1",
+  "version_name": "1.0.0-beta.2",
   "icons": {
     "16": "icon16.png",
     "32": "icon32.png",

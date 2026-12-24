@@ -58,7 +58,7 @@ async function mount(options={}) {
   await runInNewContext(code, {
     board:(...args)=>makeBoard(...args,class{observe(){}}), workspaceUI:workspaceUIBound, reference, comparison,
     createDesk:(...args)=>createDesk(...args,dom),language:()=>({sync(){},t:s=>s,english:()=>false}),
-    renderMessage:(el,n)=>{el.textContent=n.text;},
+    displayVisuals:options.displayVisuals,renderMessage:(el,n)=>{el.textContent=n.text;},
     layoutMemory,localStorage:{
       getItem:key=>key==='twigo.live.v1'&&!options.firstRun?'yes':options.storage?.getItem(key),
       setItem:(k,v)=>options.storage?.setItem(k,v),removeItem:k=>options.storage?.removeItem(k)
@@ -695,4 +695,22 @@ test('read only preference survives reopening and blocks live branching',async()
   e['#fork'].onclick();
   assert.match(e['#status'].textContent,/仅浏览/);
   assert.ok(!sent.some(m=>m.type==='twigo:ask'));
+});
+
+test('reader requests graphics only on open and drops late responses after closing',async()=>{
+  let paints=0;
+  const {elements:e,receive,canvas,sent}=await mount({displayVisuals:()=>paints++});
+  const rich=[{tag:'visual',slot:0,alt:'Plot'}];
+  receive({live:true,visibleOnly:true,data:JSON.stringify({id:'demo',current_node:'a',mapping:{
+    q:{parent:null,message:{author:{role:'user'},content:{parts:['plot']}}},
+    a:{parent:'q',rich,message:{author:{role:'assistant'},content:{parts:['result']}}}
+  }})});
+  assert.equal(sent.length,0);
+  canvas.children[2].click();e['#read'].onclick();
+  const req=sent.at(-1);
+  assert.equal(req.type,'twigo:visuals');assert.equal(req.check,JSON.stringify(rich));
+  const response={...req,visuals:[]};
+  receive({...response,conversationId:'other'});assert.equal(paints,0);
+  receive(response);assert.equal(paints,1);
+  e['#closeReader'].onclick();receive(response);assert.equal(paints,1);
 });

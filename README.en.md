@@ -4,7 +4,7 @@
 
 Twigo is an independent Microsoft Edge desktop extension for viewing ChatGPT conversations as a tree.
 
-1. Download [Twigo-Edge-1.0.0-beta.1.zip](https://github.com/paizzc/Twigo/raw/main/downloads/Twigo-Edge-1.0.0-beta.1.zip) and extract it into a permanent folder.
+1. Download [Twigo-Edge-1.0.0-beta.2.zip](https://github.com/paizzc/Twigo/raw/main/downloads/Twigo-Edge-1.0.0-beta.2.zip) and extract it into a permanent folder.
 2. Open `edge://extensions/`, enable Developer mode and choose Load unpacked. Select the Twigo folder containing manifest.json, or the extension directory in a source checkout.
 3. Open a chat at chatgpt.com and click Twigo. Switch to English and try the offline example before connecting. Enable read-only mode in map settings to block sending through Twigo.
 

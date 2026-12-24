@@ -5,18 +5,33 @@ export function safeLink(raw){
   if(!/^https?:\/\//i.test(raw))return null;
   try{return new URL(raw).href;}catch{return null;}
 }
-function build(dom,item,depth=0){
+function build(dom,item,links,depth=0){
   if(typeof item==='string')return dom.createTextNode(item);
   const {tag,children=[],href,lang,display,start}=item;
+  if(tag==='visual'&&Number.isInteger(item.slot)){
+    const wrap=dom.createElement('span');
+    wrap.className='visual';wrap.dataset.slot=String(item.slot);
+    const url=safeLink(href);
+    const fallback=dom.createElement(url?'a':'span');
+    const english=dom.documentElement?.lang==='en';
+    fallback.textContent=item.alt+' · '+(url?(english?'Open image':'打开原图'):(english?'View in original message':'请在原文中查看'));
+    if(url){fallback.href=url;fallback.target='_blank';fallback.rel='noopener noreferrer';}
+    wrap.append(fallback);return wrap;
+  }
   if(depth>60||(!tags.has(tag)&&!mathTags.has(tag)))return dom.createTextNode('');
   const el=mathTags.has(tag)?dom.createElementNS('http://www.w3.org/1998/Math/MathML',tag):dom.createElement(tag);
   if(tag==='math'&&display==='block')el.setAttribute('display','block');
   if(tag==='ol'&&Number.isInteger(start))el.start=start;
   if(tag==='pre'&&lang)el.dataset.lang=lang;
   if(tag==='a'&&safeLink(href)){
-    el.href=safeLink(href);el.target='_blank';el.rel='noopener noreferrer';
+    const url=safeLink(href);
+    const label=children.filter(v=>typeof v==='string').join('').trim();
+    const title=item.title||label||new URL(url).hostname;
+    if(!links.has(url))links.set(url,title);
+    el.title=title+' · '+new URL(url).hostname;
+    el.href=url;el.target='_blank';el.rel='noopener noreferrer';
   }
-  for(const child of children)el.append(build(dom,child,depth+1));
+  for(const child of children)el.append(build(dom,child,links,depth+1));
   return el;
 }
 const part=(tag,children,attrs={})=>({tag,children,...attrs});
@@ -86,5 +101,33 @@ export function markdown(value,depth=0){
 export function renderMessage(target,node,dom=document){
   const data=node.rich?.length?node.rich:markdown(node.text);
   target.replaceChildren();
-  for(const item of data)target.append(build(dom,item));
+  const links=new Map();
+  for(const item of data)target.append(build(dom,item,links));
+  if(!links.size)return;
+  const sources=dom.createElement('section'),heading=dom.createElement('strong');
+  sources.className='sources';
+  heading.textContent=(dom.documentElement?.lang==='en'?'Sources':'参考来源')+' · '+links.size;
+  sources.append(heading);
+  for(const [url,title] of links){
+    const link=dom.createElement('a'),host=dom.createElement('small'),label=dom.createElement('span');
+    link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    host.textContent=new URL(url).hostname;label.textContent=title;
+    link.append(host,label);sources.append(link);
+  }
+  target.append(sources);
+}
+
+export function displayVisuals(target,images,dom=document){
+  for(const {slot,src} of images){
+    if(!Number.isInteger(slot)||!/^data:image\/(?:png;base64,|svg\+xml;charset=utf-8,)/.test(src))continue;
+    const wrap=target.querySelector('.visual[data-slot="'+slot+'"]');
+    if(!wrap)continue;
+    const img=dom.createElement('img');
+    img.alt=wrap.textContent.split(' · ')[0];
+    img.onload=()=>{
+      const link=wrap.querySelector('a');
+      if(link)link.replaceChildren(img);else wrap.replaceChildren(img);
+    };
+    img.src=src;
+  }
 }

@@ -8,7 +8,7 @@ const manifest=JSON.parse(await readFile('extension/manifest.json','utf8'));
 assert.equal(manifest.name,'Twigo');
 assert.equal(manifest.manifest_version,3);
 assert.equal(manifest.version_name,pkg.version);
-assert.equal(manifest.version,pkg.version.split('-')[0]);
+assert.equal(manifest.version,pkg.version.replace('-beta.','.'));
 assert.deepEqual(manifest.permissions.slice().sort(),['activeTab','scripting','sidePanel']);
 for(const key of ['host_permissions','content_scripts','optional_permissions','optional_host_permissions','externally_connectable'])
   assert.ok(!(key in manifest),key);

@@ -396,3 +396,52 @@ test('scroll before append: do not fill a new draft or send after a different ta
     assert.deepEqual(f.clicks,change==='none'?['main']:[]);
   }
 });
+
+test('capture a chart only for the requested mounted turn and preserve button citations',()=>{
+  const answer=unit('assistant','Answer','answer');
+  const root={...unit('assistant','Answer'),tagName:'DIV'};
+  const canvas={...unit('assistant',''),tagName:'CANVAS',width:240,height:120};
+  const button={...unit('assistant','Source'),tagName:'BUTTON',getAttribute:k=>k==='data-url'?'https://example.org/paper':null};
+  root.childNodes=[canvas,button];
+  answer.querySelectorAll=sel=>sel==='.markdown'?[root]:[];
+  let draws=0;
+  const {messages,request,location}=start([answer],null,{document:{createElement:()=>({
+    getContext:()=>({drawImage(){draws++;}}),toDataURL:()=>'data:image/png;base64,AAAA'
+  })}});
+  const rich=JSON.parse(messages[0].data).mapping.answer.rich;
+  assert.equal(rich[0].tag,'visual');assert.equal(rich[1].href,'https://example.org/paper');
+  assert.equal(draws,0);
+  const req={type:'twigo:visuals',id:'answer',conversationId:'a',token:'reader',check:JSON.stringify(rich)};
+  request(req);
+  assert.equal(messages.at(-1).visuals[0].src,'data:image/png;base64,AAAA');
+  const count=messages.length;
+  location.pathname='/c/b';request(req);
+  assert.equal(draws,1);assert.equal(messages.length,count);
+  location.pathname='/c/a';request({...req,check:'[]'});
+  assert.equal(messages.length,count);
+});
+
+test('a blocked canvas retains the external image link without HTML or inline data',()=>{
+  const answer=unit('assistant','Graph','answer');
+  answer.tagName='DIV';answer.childNodes=[{...unit('assistant',''),tagName:'IMG',src:'https://example.org/plot.png',width:300,height:90}];
+  const {messages,request}=start([answer]);
+  const rich=JSON.parse(messages[0].data).mapping.answer.rich;
+  assert.equal(rich[0].href,'https://example.org/plot.png');
+  request({type:'twigo:visuals',id:'answer',conversationId:'a',check:JSON.stringify(rich)});
+  assert.equal(messages.at(-1).visuals.length,0);
+});
+
+test('SVG outside the markdown wrapper is captured as an isolated image in page order',()=>{
+  const answer=unit('assistant','Plot','answer');
+  const root={...unit('assistant','Plot'),tagName:'DIV',childNodes:[{nodeType:3,nodeValue:'Plot'}],compareDocumentPosition:()=>4};
+  const svg={...unit('assistant',''),tagName:'svg',compareDocumentPosition:()=>2,
+    cloneNode:()=>({localName:'svg',attributes:[],style:{setProperty(){}},querySelectorAll:()=>[]})};
+  answer.querySelectorAll=s=>s==='.markdown'?[root]:s.startsWith('img,svg,canvas,')?[svg]:[];
+  const {messages,request}=start([answer],null,{globals:{
+    getComputedStyle:()=>({getPropertyValue:()=>''}),XMLSerializer:class{serializeToString(){return '<svg/>';}}
+  }});
+  const rich=JSON.parse(messages[0].data).mapping.answer.rich;
+  assert.equal(rich[1].tag,'visual');
+  request({type:'twigo:visuals',id:'answer',conversationId:'a',check:JSON.stringify(rich)});
+  assert.match(messages.at(-1).visuals[0].src,/^data:image\/svg\+xml;charset=utf-8,%3Csvg/);
+});

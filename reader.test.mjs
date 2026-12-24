@@ -22,3 +22,24 @@ test('page structures rebuild safe elements and MathML without copying host prop
   renderMessage(el('article'),{rich:[{tag:'script'},{tag:'img'},{tag:'math',children:[{tag:'msup'}]},{tag:'p',children:['text']}]},dom);
   assert.deepEqual(seen,['article','math','msup','p']);
 });
+
+import {displayVisuals} from './extension/reader.mjs';
+test('source cards deduplicate URLs and never load external resources',()=>{
+  function el(tag){return {tag,children:[],append(...nodes){this.children.push(...nodes);},replaceChildren(){}};}
+  const target=el('article'),dom={createElement:el,createTextNode:x=>x};
+  renderMessage(target,{text:'[Paper](https://example.org/p) [Again](https://example.org/p) [X](javascript:alert)'},dom);
+  const section=target.children.at(-1);
+  assert.equal(section.className,'sources');assert.equal(section.children.length,2);
+  assert.equal(section.children[1].href,'https://example.org/p');
+  assert.equal(section.children[1].rel,'noopener noreferrer');
+});
+test('reader accepts only snapshot images and keeps fallback until loaded',()=>{
+  const wrap={textContent:'Plot · Open image',querySelector:()=>null,replaceChildren(img){this.img=img;}};
+  const target={querySelector:()=>wrap};
+  let created;
+  const dom={createElement:()=>created={}};
+  displayVisuals(target,[{slot:0,src:'https://example.org/tracker'},{slot:0,src:'data:text/html,bad'}],dom);
+  assert.equal(created,undefined);
+  displayVisuals(target,[{slot:0,src:'data:image/png;base64,AAA'}],dom);
+  assert.equal(wrap.img,undefined);created.onload();assert.equal(wrap.img.alt,'Plot');
+});

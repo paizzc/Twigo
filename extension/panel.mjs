@@ -2,7 +2,7 @@ import { samePlan,receipt } from './branch.mjs';
 import { threadGraph,appendPlan } from './thread.mjs';
 import { createDesk } from './desk.mjs';
 import { language } from './language.mjs';
-import { renderMessage } from './reader.mjs';
+import { renderMessage, displayVisuals } from './reader.mjs';
 import { SeenPath, ObservedVersions } from './history.mjs';
 import { graph, project, arrange, relatives } from './tree.mjs';
 import { normalize } from './model.mjs';
@@ -138,6 +138,11 @@ function nodeMenu(id){
   actions.style.top=Math.max(8,Math.min(top,h-actions.offsetHeight-8))+'px';
   (reason?$('read'):$('trace')).focus?.({preventScroll:true});
 }
+let visualToken,forwardVisual;
+function receiveVisuals(data){
+  if(data.token!==visualToken||!reader.open||data.id!==readingId||data.conversationId!==currentId)return;
+  displayVisuals(detail,data.visuals);
+}
 function showReader(id){
   const n=view.by.get(id);
   if(!n)return;
@@ -152,6 +157,12 @@ function showReader(id){
     detail.replaceChildren(question,document.createElement('hr'),answer);
   }else renderMessage(detail,n);
   reader.showModal();detail.scrollTop=0;detail.focus?.();
+  visualToken=undefined;
+  const check=JSON.stringify(tree.by.get(id)?.rich||[]);
+  if((live||detached&&!snapshotLocal)&&check.includes('"tag":"visual"')){
+    visualToken=crypto.randomUUID();
+    try{(detached?stagePort:livePort)?.postMessage({type:'twigo:visuals',conversationId:currentId,id,check,token:visualToken});}catch{}
+  }
 }
 hideMenus();
 for(const [control,panel] of [['more','options'],['views','settings']]){
@@ -899,6 +910,13 @@ function connectLive() {
   livePort = port;
   port.onMessage.addListener(response => {
     if (livePort !== port || offline) return;
+    if(response.visuals){
+      if(forwardVisual?.token===response.token){
+        try{forwardVisual.port.postMessage(response);}catch{}
+        forwardVisual=undefined;
+      }else receiveVisuals(response);
+      return;
+    }
     if(response.versionsRead){
       if(operation!=='history')return;
       if(response.conversationId!==currentId||!live)return;
@@ -1030,6 +1048,7 @@ function mountFull(){
     $('full').textContent='返回侧栏';
     stagePort=chrome.runtime.connect({name:location.hash});
     stagePort.onMessage.addListener(data=>{
+      if(data.visuals){receiveVisuals(data);return;}
       if(data.en!==ui.english())ui.toggle();
       snapshotLocal=data.local;draw(data.map,false);restore(data);
       status.textContent='全屏快照 · '+tree.order.length+' 条消息';
@@ -1050,6 +1069,13 @@ function mountFull(){
       cleanup();
       if(owner!==context){port.disconnect();return;}
       port.onMessage.addListener(data=>{if(owner!==context||currentId!==map.id)return;
+        if(data.type==='twigo:visuals'){
+          if(livePort&&data.conversationId===currentId){
+            forwardVisual={port,token:data.token};
+            try{livePort.postMessage(data);}catch{forwardVisual=undefined;}
+          }
+          return;
+        }
         if(data.update==='reset'){
           camera.reset();remember('reset');render(true);return;
         }
