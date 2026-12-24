@@ -14,7 +14,7 @@ const context=await chromium.launchPersistentContext(join(dir,'profile'),{
 });
 try{
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
-  const page=await context.newPage();
+  const page=context.pages()[0]||await context.newPage();
   await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:`
     <main><div data-message-author-role="user" data-message-id="q">Plot</div>
     <div data-message-author-role="assistant" data-message-id="a">
@@ -33,7 +33,8 @@ try{
   panel.setDefaultTimeout(8000);
   await panel.goto(new URL('panel.html',worker.url()).href);
   await panel.evaluate(async()=>{
-    const [source]=await chrome.tabs.query({url:'http://127.0.0.1/*'});
+    const self=await chrome.tabs.getCurrent();
+    const [source]= (await chrome.tabs.query({})).filter(tab=>tab.id!==self.id);
     if(!source)throw Error('Missing fixture tab');
     chrome.tabs.query=async()=>[source];
   });
